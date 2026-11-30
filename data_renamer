@@ -1,0 +1,61 @@
+import os
+from glob import glob
+from natsort import natsorted
+from pathlib import Path
+
+
+##### this renames fluor_markers 006-1
+# data_path = r'C:\Users\LabPC2\Documents\GitHub\Mask-Fixer\exported_masksF6'
+# ex = ['BLUEex','GREENex']
+# all_paths = natsorted(glob(os.path.join(data_path,'*.png')))
+# for this_path in all_paths:
+#     this_name = Path(this_path).name
+#     if ex[0] in this_path:
+#         # BLUE
+#         index = this_name.index(ex[0])
+#     else:
+#         # Green
+#         index = this_name.index(ex[1])    
+#     out = this_name[:index] + '_' + this_name[index:]
+#     print(this_name,out)
+#     base = str(Path(this_path).parent)
+#     new_path = os.path.join(base,out)
+#     os.rename(this_path,new_path)
+
+
+##### this renames flurescent test 010
+# data_path = r'C:\Users\LabPC2\Documents\GitHub\Mask-Fixer\exported_masksF10'
+# ex = 'BLUEex'
+# all_paths = natsorted(glob(os.path.join(data_path,'*.png')))
+# for this_path in all_paths:
+#     this_name = Path(this_path).name
+#     index = this_name.index('_')
+#     out = this_name[:index] +'_'+ ex + this_name[index:]
+#     print(this_name,out)
+#     base = str(Path(this_path).parent)
+#     new_path = os.path.join(base,out)
+#     os.rename(this_path,new_path)
+
+# this adds back in the _img
+# data_path = r'C:\Users\LabPC2\Documents\GitHub\Mask-Fixer\Fluorescent_markers_006-1'
+# all_paths = natsorted(glob(os.path.join(data_path,'*.png')))
+
+# for this_path in all_paths:
+#     if '_mask.png' not in this_path:
+#         this_name = Path(this_path).stem
+#         this_name = this_name + '_img.png'
+
+#         os.rename(this_path,os.path.join(data_path,this_name))
+
+data_path = r'C:\Users\LabPC2\Documents\GitHub\Mask-Fixer\Fluorescent_test_010-1'
+all_paths = natsorted(glob(os.path.join(data_path,'*.png')))
+
+for this_path in all_paths:
+    if '_mask.png' not in this_path:
+        this_name = Path(this_path).stem
+        this_name = this_name + '_img.png'
+
+        os.rename(this_path,os.path.join(data_path,this_name))
+print('eof')
+
+print('eof')

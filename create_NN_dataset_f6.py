@@ -4,13 +4,13 @@ import glob
 from natsort import natsorted
 
 
-name_base = 'F10'
+name_base = 'F6'
 export_path_data = name_base + '_dataset/data'
 export_path_labels =  name_base + '_dataset/labels'
 os.makedirs(export_path_data,exist_ok=True)
 os.makedirs(export_path_labels,exist_ok=True)
 
-all_files = natsorted(glob.glob(os.path.join('Fluorescent_test_010','*.png')))
+all_files = natsorted(glob.glob(os.path.join('Fluorescent_markers_006-1','*.png')))
 
 
 data = []

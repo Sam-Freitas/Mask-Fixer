@@ -10,7 +10,7 @@ name_base = 'F10'
 os.makedirs(export_path_data,exist_ok=True)
 os.makedirs(export_path_labels,exist_ok=True)
 
-all_files = natsorted(glob.glob(os.path.join('Fluorescent_test_010','*.png')))
+all_files = natsorted(glob.glob(os.path.join('Fluorescent_test_010-1','*.png')))
 
 
 data = []
