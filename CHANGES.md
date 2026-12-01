@@ -1,16 +1,20 @@
 # Mask_fixer — change log
 
 Everything in this file is a change I made, with **what** changed, **why**, and **how** it is
-implemented in `Mask_fixer_app.py`. Every code change also carries the matching
-`[CHANGE Ex]` tag at the exact place in the file where it was made, so the comment and this
-document always say the same thing.
+implemented in `Mask_fixer_app.py`.
 
-Older work in the file is tagged `[CHANGE A…]` (cursor overlay), `[CHANGE B…]` (render
-hygiene), `[CHANGE C…]` (navigation / unsaved-edits guard), `[CHANGE D…]` (keyboard shortcuts),
-`[CHANGE E…]`/`[CHANGE F…]` (the panel swap, responsive sizing, painting speed) and
-`[CHANGE G…]` (jump selector, resume). The newest round is `[CHANGE H1]`–`[CHANGE H3]` at the
-bottom of this file: the window is fitted to the screen so the button row is never cut off, a
-`G` shortcut for Large Black, and the fix for Large Black not going back to the small brush.
+Up to round 7 every change also carried a matching `[CHANGE Ex]` tag at the exact place in the
+code where it was made. Those tags were removed in round 8 (see `[CHANGE J1]` at the bottom of
+this file): the source now carries short comments that describe what the code does *today*, and
+this document is the single place where the history lives. The rounds are, in order:
+`[CHANGE A…]` (cursor overlay), `[CHANGE B…]` (render hygiene), `[CHANGE C…]` (navigation /
+unsaved-edits guard), `[CHANGE D…]` (keyboard shortcuts), `[CHANGE E…]`/`[CHANGE F…]` (the panel
+swap, responsive sizing, painting speed), `[CHANGE G…]` (jump selector, resume),
+`[CHANGE H…]` (fit the window to the screen so the button row is never cut off, the `G`
+shortcut, the Large Black brush-size fix), `[CHANGE I1]` (the app stays open, prefetching),
+`[CHANGE J1]` (the cleanup) and `[CHANGE K1]` (the README, and the checks brought back in line).
+
+For what the tool is and how to use it, start with `README.md`; this file is only the history.
 
 ---
 
@@ -48,8 +52,8 @@ built.
   helpers `_scaled_source()` and `_blend()`.
 * `_render_big()` draws the middle panel; `_render_mask_panel()` draws the bottom-left one.
   `_refresh_mask_views()` calls both after a non-stroke edit (Isolate Largest / Reset).
-* `create_overlay(size=None)` is kept as a thin wrapper over the new helpers so any outside
-  call still works.
+* `create_overlay(size=None)` was kept as a thin wrapper over the new helpers so any outside
+  call still worked. Nothing in the project ever called it, so it was deleted in round 8.
 * Painting still happens only on the middle canvas (same bindings as before); the bottom-left
   panel is a live *view*. Mouse-over on it still mirrors a crosshair onto the middle panel,
   exactly as the old bottom-left panel did — the roles just changed places.
@@ -716,9 +720,11 @@ New `_dev/smoke_round6.py` - **74 checks, all passing**:
   1167/1167);
 * the working mask is still 942x942 whatever the window does, so your exports are unaffected.
 
-New `_dev/smoke_run_round6.py` runs **the real `main()` loop** over the five test images and
-checks each window 60 ms after it opens: all five are 1917x1214 with **0 clipped widgets**.
-That is the "or going to next image" half of your report.
+New `_dev/smoke_run_round6.py` runs **the real `main()` loop** and checks the window 60 ms after
+it opens, at every image the loop visits: 1917x1214 with **0 clipped widgets**. That is the "or
+going to next image" half of your report. (Since round 8 the loop keeps one window, so the
+harness now measures that single window at every stop instead of a new window per image, and it
+also checks that all five panels redraw and that the prefetch cache never outgrows its window.)
 
 New `_dev/negative_control_round6.py` puts the old sizing code back and shows the new checks are
 not decoration: with the old code the deepest button is **17 px below the work area** and the
@@ -756,3 +762,139 @@ panel really was drawn after the fit).
   file, the green overlay and the brush preview colours are untouched.
 * No new dependency: `ctypes` ships with Python.
 
+---
+
+## [CHANGE I1] The app stays open, and prefetches the images around you
+
+**What.** `main()` no longer creates a window per image. One `Tk` root and one `ImageEditor`
+are kept for the whole run (one `mainloop`), and moving between images swaps the image *inside*
+the same window: title bar, Prev/Next buttons, jump box and every panel are re-labelled and
+re-drawn, nothing is destroyed and re-created. A new top-level constant
+
+    PREFETCH_N = 10
+
+controls a two-sided cache around the current image: the current image, the `PREFETCH_N` images
+after it and the `PREFETCH_N` images before it are all loaded into RAM, and anything further out
+is evicted. Prev / Next / Go / close / Quit all go through the same in-place `load_image()`, so
+flipping back to a recently visited image is instant - which is exactly what the per-image reload
+made painful.
+
+**Why.** You asked for the app to stay open for easy flipping through a plate, with the next N
+images and masks pre-loaded and the previous N kept in RAM for reference.
+
+**How.**
+* `load_image_bundle(path2, path3)` (module level) loads the baseline mask at working
+  resolution, the normalised original image, the filtered image and the native-resolution
+  baseline mask. Image loading is now one tested function rather than code inside the editor's
+  constructor.
+* `ImageEditor._load_data()` sets paths, export name, the four loaded images and the working
+  mask (restored in-progress edits, or the baseline guess); `_refresh_view()` re-labels the
+  title, Prev/Next and jump box and repaints. `load_image(i, restored_mask=...)` prefetches,
+  swaps and refreshes.
+* `_prefetch(i)` loads indices `[i - PREFETCH_N, i + PREFETCH_N]` and evicts the rest. The
+  `after_idle` at the end of the constructor warms the cache after the first paint, so the
+  window appears immediately.
+* Navigation calls `_navigate_to()`, which asks about unsaved edits, stashes this image's
+  working mask in `_edited[self.i]` so an unsaved edit survives a hop, swaps, and writes the
+  resume file. `quit_app()` writes the resume file and closes the single window for real. On the
+  last image "Next"/"Finish" ends the run, as the old loop did.
+* Legacy behaviour is kept: callers that do not pass `images=` still get the old
+  one-image-then-close behaviour, with the requested direction returned in `self.action`.
+
+**Measured on this machine** (15 image pairs, 1167 px editable panel): a hop with the cache warm
+is a median of **68 ms** (worst 86 ms); the same hop with the cache emptied, so the files are
+re-read, is **178 ms**. The cache holds 21 bundles in the middle of a plate, about **39-70 MB**
+of pixel data.
+
+## [CHANGE J1] Cleanup: dead code out, the running commentary out
+
+**What.** `Mask_fixer_app.py` went from 1751 lines to **1396** with no change in behaviour.
+
+**Why.** You asked for the unnecessary code and comments to go, replaced by concise comments.
+After seven rounds of annotated fixes the file spent more lines explaining what previous versions
+used to do than describing what the current code does.
+
+**How.**
+* The `[CHANGE A…]`–`[CHANGE I1]` narration was replaced with short comments that describe the
+  current behaviour; the rationale that no longer belongs in the source lives here instead.
+* Removed code nothing called: `create_overlay()`, the `path1` parameter (always `None`, never
+  read), the fields `image_size_small`, `image_size_large`, `_stroke_open`, `tk_overlay` and
+  `overlay_image` (now a local in `_render_big`), the `print('TEST')` in `isolate_large_blob`,
+  and the commented-out `explorer` launch block.
+* Removed unused imports: `glob`, `subprocess`, `sys` and `torch.nn`. `Normalize` was an
+  `nn.Module` used as a plain function with no parameters to train, so it is now the function
+  `normalize(tensor, std_bound=3)`.
+* Merged two near-identical prefetch helpers into `_prefetch(i)`, and dropped the per-image
+  field initialisation in `__init__` that `_load_data()` already performed.
+* `find_files` lost its duplicated walk (the filter branch repeated the whole loop).
+* `ImageEditor` gained a module docstring and class docstring; every method keeps a one-to-three
+  line description of what it does and, where it matters, why the maths is what it is.
+
+**Behaviour deliberately kept**: the two-pass window fit against the Windows work area, the
+normalised 0..1 coordinate mapping, the partial-blit painting path, the resume file, the
+unsaved-edits guard, the jump selector and all shortcuts.
+
+**Verification.** `_dev/smoke_features.py` (new) exercises 48 checks against a live window:
+painting, cursor mirroring, the exact rebuild at the end of a stroke, Isolate Largest, Reset,
+Save (942x942), all seven jump-selector input forms, hotkey dispatch, the typing guard, refit and
+resize, in-place Next/Prev with prefetch eviction, edits surviving a round trip, and Quit. All 48
+pass, repeatedly. `_dev/smoke_persistent.py` and `_dev/smoke_finish.py` still pass. The `_dev`
+probe scripts were updated for the removed `path1` argument.
+
+---
+
+## [CHANGE K1] README, and the checks and references brought back in line
+
+**What.** A new `README.md` at the top of the folder, with `docs/` screenshots taken from the live
+app; the `_dev` harnesses repaired so they run against the current code; and the stale sentences
+in this file corrected.
+
+**Why.** You asked for a README covering what the tool is, how it is used and the background of
+its usage, written for GitHub. While doing that I checked every reference in the folder, and the
+older round-6 harnesses had drifted: they pointed at a sample plate that is not in this workspace
+and at a `_mod` file type that these plates do not have, and one of them still expected a window
+per image, which `[CHANGE I1]` removed.
+
+**How.**
+* `README.md`: what the tool is, the background (a segmentation model produces the initial guess,
+  it is often wrong — three of the fifteen masks in the sample plate are empty — so a human walks
+  the plate), how to run it, where a run starts, the panels, the controls with their shortcuts,
+  the `PREFETCH_N` window and its measured effect, what the output files are, the layout
+  behaviour, the repository layout, how to run each check, and the known limitations.
+* `docs/`: `mask_fixer_window.png` (the window), `button_row.png` (the control row with its
+  shortcut hints), `before_after.png` (the same well, model guess vs after painting),
+  `saved_mask.png` (what the app writes). All four are captured from the running app, not mocks —
+  `_dev/capture_readme.py` regenerates them with `PrintWindow`, the same method
+  `_dev/wincap_round6.py` uses.
+* `_dev/smoke_run_round6.py` rewritten for the persistent app: it walks **one** window through
+  seven images and asserts at every stop that no widget is clipped, that all five panels have
+  redrawn, that the title matches the current image, that exactly one window was ever created and
+  that the cache never exceeds `2 * PREFETCH_N + 1`.
+* `_dev/probe_layout.py`, `_dev/probe_panels.py`, `_dev/negative_control_round6.py`,
+  `_dev/wincap_round6.py` and `_dev/smoke_round6.py`: pointed at `Fluorescent_markers_008-1`,
+  which exists, and their `_mod` triplets reduced to the `_img` / `_mask` pairs these plates
+  actually have. That also fixes a latent slip in those scripts, which passed the filtered image
+  to the editor as the original one.
+* `_dev/wincap_round6.py` was re-run, so `_dev/window_round6.png` and `_dev/bottom_row_round6.png`
+  show the current app rather than round 6.
+* Sentences in this file that were true when written but not now: `create_overlay()` ("is kept as
+  a thin wrapper" — nothing called it, so round 8 deleted it) and the description of
+  `smoke_run_round6.py`. The `Fluorescent_test_010` name in the `[CHANGE G1]`/`[CHANGE G2]`
+  examples is a sample plate that is no longer in this folder; the examples are left as they were
+  printed at the time.
+
+**Verification.** Every check runs green against the current code: `smoke_features.py` 48 checks,
+`smoke_round6.py` 74 checks, `smoke_run_round6.py` 7 stops in one window, `smoke_persistent.py`,
+`smoke_finish.py`, `negative_control_round6.py` (which still reproduces both old bugs, proving the
+checks bite), the three probe scripts and `capture_readme.py`. Your real `exported_masks/` folder
+(15 files) and `.mask_fixer_state.json` are untouched by all of them: the harnesses write only to
+throwaway `_dev/_tmp_*` folders that they delete afterwards.
+
+**One thing found and deliberately not changed.** While writing the README I tested what `main()`
+does when a well is missing one half of its pair. It builds the image list with
+`zip(natsorted(_img list), natsorted(_mask list))`, i.e. pairing **by position**, so removing one
+`_mask` from a four-field plate leaves image 2 paired with mask 3 and image 3 with mask 4 — a
+correction would be saved under the wrong name, silently. On the sample plate nothing is affected
+(all 15 pairs are complete), so I have documented it as a limitation in the README rather than
+change behaviour you did not ask about. The fix is to pair by the shared stem instead of by
+position; say the word and it is a small, testable change.
