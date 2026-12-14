@@ -32,8 +32,8 @@ if device.type == 'cpu' and torch.backends.mps.is_available():
     device = torch.device('mps')
 
 # Run defaults (overridable through main()).
-output_path = 'exported_masksF8'
-path_to_images = 'Fluorescent_markers_008-1'
+output_path = 'exported_masksF10-2'
+path_to_images = 'Fluorescence_test_010-2'
 
 # --- Cursor overlay: the brush footprint is drawn in the same colour on the
 # --- editable panel and on the mask panel so the two always agree.

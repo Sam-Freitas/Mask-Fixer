@@ -10,7 +10,7 @@ export_path_labels =  name_base + '_dataset/labels'
 os.makedirs(export_path_data,exist_ok=True)
 os.makedirs(export_path_labels,exist_ok=True)
 
-all_files = natsorted(glob.glob(os.path.join('Fluorescent_markers_006-1','*.png')))
+all_files = natsorted(glob.glob(os.path.join('Fluorescent_markers_006-1/network_dumps','*.png')))
 
 
 data = []
